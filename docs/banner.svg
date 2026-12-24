@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 420" width="1200" height="420" fill="none">
+  <defs>
+    <radialGradient id="glow" cx="50%" cy="0%" r="70%">
+      <stop offset="0%" stop-color="#27272a" stop-opacity="0.75"/>
+      <stop offset="100%" stop-color="#09090b" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ring" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#34d399"/>
+      <stop offset="100%" stop-color="#10b981"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="420" rx="20" fill="#09090b"/>
+  <rect width="1200" height="420" rx="20" fill="url(#glow)"/>
+  <rect x="0.75" y="0.75" width="1198.5" height="418.5" rx="19.25" stroke="#ffffff" stroke-opacity="0.09" stroke-width="1.5"/>
+
+  <!-- Left: Brand & Copy -->
+  <g transform="translate(72, 92)">
+    <rect x="0" y="0" width="176" height="28" rx="14" fill="#18181b" stroke="#ffffff" stroke-opacity="0.1"/>
+    <circle cx="16" cy="14" r="4" fill="#10b981"/>
+    <text x="28" y="18.5" fill="#a1a1aa" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="500">ZERO-CONFIG CLI + WEB</text>
+
+    <text x="0" y="88" fill="#fafafa" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="54" font-weight="700" letter-spacing="-1.8">readme-doctor</text>
+    <text x="0" y="132" fill="#a1a1aa" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="20" font-weight="400">Turn any README.md into an interactive checklist,</text>
+    <text x="0" y="160" fill="#a1a1aa" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="20" font-weight="400">health score &amp; verified fix patch.</text>
+
+    <!-- Command pill -->
+    <g transform="translate(0, 196)">
+      <rect width="468" height="46" rx="10" fill="#111113" stroke="#ffffff" stroke-opacity="0.1"/>
+      <text x="18" y="28" fill="#71717a" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="15">$</text>
+      <text x="36" y="28" fill="#e4e4e7" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="15">readme-doctor owner/repo</text>
+      <rect x="372" y="11" width="80" height="24" rx="6" fill="#18181b" stroke="#ffffff" stroke-opacity="0.08"/>
+      <text x="387" y="27" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">0.1s lint</text>
+    </g>
+  </g>
+
+  <!-- Right: Tactile Health Card Preview -->
+  <g transform="translate(650, 56)">
+    <rect width="478" height="308" rx="16" fill="#111113" stroke="#ffffff" stroke-opacity="0.1"/>
+
+    <!-- Window dots -->
+    <circle cx="24" cy="24" r="4.5" fill="#27272a"/>
+    <circle cx="40" cy="24" r="4.5" fill="#27272a"/>
+    <circle cx="56" cy="24" r="4.5" fill="#27272a"/>
+    <text x="336" y="28" fill="#71717a" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">TTFV · 18.4s</text>
+    <line x1="0" y1="46" x2="478" y2="46" stroke="#ffffff" stroke-opacity="0.07"/>
+
+    <!-- Score Ring -->
+    <g transform="translate(36, 74)">
+      <circle cx="48" cy="48" r="40" stroke="#27272a" stroke-width="7"/>
+      <circle cx="48" cy="48" r="40" stroke="url(#ring)" stroke-width="7" stroke-linecap="round"
+              stroke-dasharray="232 252" transform="rotate(-90 48 48)"/>
+      <text x="48" y="54" text-anchor="middle" fill="#fafafa" font-family="system-ui, -apple-system, sans-serif" font-size="26" font-weight="700">94</text>
+      <text x="48" y="70" text-anchor="middle" fill="#71717a" font-family="ui-monospace, monospace" font-size="10">/ 100</text>
+    </g>
+
+    <!-- Status Summary -->
+    <g transform="translate(154, 86)">
+      <rect width="62" height="22" rx="11" fill="#064e3b" stroke="#10b981" stroke-opacity="0.4"/>
+      <text x="31" y="15" text-anchor="middle" fill="#34d399" font-family="ui-monospace, monospace" font-size="11" font-weight="600">PASS</text>
+      <text x="0" y="48" fill="#fafafa" font-family="ui-monospace, monospace" font-size="16" font-weight="600">acme/awesome-cli</text>
+      <text x="0" y="70" fill="#a1a1aa" font-family="system-ui, sans-serif" font-size="13">4 quickstart steps · 0 broken commands</text>
+    </g>
+
+    <!-- Checklist preview rows -->
+    <g transform="translate(28, 190)">
+      <rect width="422" height="40" rx="8" fill="#09090b" stroke="#ffffff" stroke-opacity="0.07"/>
+      <rect x="14" y="13" width="14" height="14" rx="4" fill="#10b981"/>
+      <path d="M17.5 20 L20 22.5 L24.5 17.5" stroke="#09090b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="40" y="25" fill="#e4e4e7" font-family="ui-monospace, monospace" font-size="13">pip install -e .</text>
+      <text x="368" y="25" fill="#34d399" font-family="ui-monospace, monospace" font-size="11">exit 0</text>
+    </g>
+
+    <g transform="translate(28, 240)">
+      <rect width="422" height="40" rx="8" fill="#09090b" stroke="#ffffff" stroke-opacity="0.07"/>
+      <rect x="14" y="13" width="14" height="14" rx="4" fill="#10b981"/>
+      <path d="M17.5 20 L20 22.5 L24.5 17.5" stroke="#09090b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="40" y="25" fill="#e4e4e7" font-family="ui-monospace, monospace" font-size="13">readme-doctor . --mode static</text>
+      <text x="368" y="25" fill="#34d399" font-family="ui-monospace, monospace" font-size="11">exit 0</text>
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,34 @@
+name: "README Doctor"
+description: "Check whether your repository's README is healthy and executable for first-time users."
+branding:
+  icon: "check-circle"
+  color: "green"
+
+inputs:
+  mode:
+    description: "Analysis mode: auto, static (zero API key), or ai (live execution)."
+    required: false
+    default: "auto"
+  sandbox:
+    description: "Sandbox backend for AI mode: local (uses this clean GitHub runner VM) or docker."
+    required: false
+    default: "local"
+  out:
+    description: "Output directory for HTML/JSON report and optional readme-fix.patch."
+    required: false
+    default: "readme-doctor-output"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - name: Run readme-doctor
+      shell: bash
+      run: |
+        PYTHONPATH="${{ github.action_path }}/src" python -m readme_doctor . \
+          --mode "${{ inputs.mode }}" \
+          --sandbox "${{ inputs.sandbox }}" \
+          --out "${{ inputs.out }}"

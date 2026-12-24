@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>readme-doctor — Interactive README Health Report</title>
+<style>
+  :root {
+    --bg: #09090b;
+    --surface: #111113;
+    --surface-2: #18181b;
+    --line: rgba(255, 255, 255, 0.09);
+    --line-strong: rgba(255, 255, 255, 0.16);
+    --text: #fafafa;
+    --muted: #a1a1aa;
+    --dim: #71717a;
+    --ok: #34d399;
+    --warn: #fbbf24;
+    --err: #fb7185;
+    --info: #60a5fa;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+    --sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 48px 20px 80px;
+    background: radial-gradient(900px 420px at 50% -10%, rgba(255,255,255,0.06), transparent 65%), var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 44px; font-size: 13px; color: var(--muted); }
+  .brand { display: inline-flex; align-items: center; gap: 8px; color: var(--text); font-weight: 600; font-family: var(--mono); letter-spacing: -0.02em; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 12px rgba(52,211,153,0.6); }
+  .hero { margin-bottom: 32px; }
+  .hero h1 { margin: 0 0 10px; font-size: clamp(28px, 4.5vw, 42px); font-weight: 700; letter-spacing: -0.035em; line-height: 1.12; }
+  .hero p { margin: 0; color: var(--muted); font-size: 16px; max-width: 600px; }
+
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 20px; margin-bottom: 18px; }
+  .tabs { display: inline-flex; background: var(--bg); border: 1px solid var(--line); border-radius: 9px; padding: 3px; margin-bottom: 14px; }
+  .tabs button { background: transparent; color: var(--muted); border: 0; border-radius: 6px; padding: 6px 12px; font-size: 13px; font-weight: 500; cursor: pointer; }
+  .tabs button.active { background: var(--surface-2); color: var(--text); }
+
+  .input-row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .input-wrap { position: relative; flex: 1; min-width: 240px; }
+  input[type=text], textarea {
+    width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line);
+    border-radius: 10px; padding: 11px 14px; font-size: 14px; font-family: var(--mono);
+    outline: none; transition: border-color 0.15s;
+  }
+  input[type=text]:focus, textarea:focus { border-color: var(--line-strong); }
+  .kbd { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); font-family: var(--mono); font-size: 11px; color: var(--dim); border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px; pointer-events: none; }
+
+  .btn-primary {
+    background: var(--text); color: var(--bg); border: 0; border-radius: 10px;
+    padding: 11px 18px; font-size: 14px; font-weight: 600; cursor: pointer; transition: opacity 0.15s;
+  }
+  .btn-primary:hover { opacity: 0.88; }
+  .btn-ghost {
+    background: var(--bg); color: var(--muted); border: 1px solid var(--line);
+    border-radius: 8px; padding: 6px 11px; font-size: 12px; font-family: var(--mono); cursor: pointer; transition: all 0.15s;
+  }
+  .btn-ghost:hover { color: var(--text); border-color: var(--line-strong); }
+
+  .samples { margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: 12px; color: var(--dim); }
+  .err-box { background: rgba(251,113,133,0.08); border: 1px solid rgba(251,113,133,0.3); color: #fecdd3; padding: 10px 14px; border-radius: 10px; margin-top: 12px; font-size: 13px; }
+  .hidden { display: none; }
+
+  /* Bento Result Header */
+  .bento { display: grid; grid-template-columns: 148px 1fr; gap: 20px; align-items: center; }
+  @media (max-width: 600px) { .bento { grid-template-columns: 1fr; text-align: center; } }
+  .ring-wrap { display: flex; justify-content: center; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-family: var(--mono); font-size: 11px; font-weight: 600; border: 1px solid var(--line); }
+  .pill-PASS { color: var(--ok); background: rgba(52,211,153,0.08); border-color: rgba(52,211,153,0.3); }
+  .pill-PARTIAL { color: var(--warn); background: rgba(251,191,36,0.08); border-color: rgba(251,191,36,0.3); }
+  .pill-NEEDS_SECRET { color: var(--info); background: rgba(96,165,250,0.08); border-color: rgba(96,165,250,0.3); }
+  .pill-FAIL { color: var(--err); background: rgba(251,113,133,0.08); border-color: rgba(251,113,133,0.3); }
+
+  .repo-title { margin: 8px 0 4px; font-size: 22px; font-family: var(--mono); letter-spacing: -0.02em; word-break: break-all; }
+  .summary-text { margin: 0 0 14px; color: var(--muted); font-size: 14px; }
+  .actions-row { display: flex; gap: 8px; flex-wrap: wrap; }
+
+  .metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 16px; }
+  .metric { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .metric-label { font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: 0.06em; }
+  .metric-val { font-size: 20px; font-weight: 600; font-family: var(--mono); margin-top: 2px; }
+
+  .section-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+  .section-head h2 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+  .prog-bar { width: 120px; height: 5px; background: var(--surface-2); border-radius: 99px; overflow: hidden; display: inline-block; vertical-align: middle; margin-left: 8px; }
+  .prog-fill { height: 100%; background: var(--ok); width: 0%; transition: width 0.2s ease; }
+
+  .step { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; transition: border-color 0.15s; }
+  .step:hover { border-color: var(--line-strong); }
+  .step.err { border-left: 3px solid var(--err); }
+  .step.done { opacity: 0.58; }
+  .step-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 12px; color: var(--dim); }
+  .step-check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; color: var(--muted); font-family: var(--mono); }
+  .step-check input { accent-color: var(--ok); width: 15px; height: 15px; cursor: pointer; }
+  .cmd-line { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .cmd-code { font-family: var(--mono); font-size: 13px; color: var(--text); word-break: break-all; }
+  .cmd-prompt { color: var(--dim); user-select: none; margin-right: 6px; }
+  .note { font-size: 12px; color: var(--dim); margin-top: 6px; }
+
+  pre.snippet { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; font-family: var(--mono); font-size: 12px; color: var(--muted); overflow-x: auto; margin: 0; white-space: pre-wrap; }
+  ul.clean { margin: 0; padding-left: 18px; color: var(--muted); font-size: 14px; }
+  ul.clean li { margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <span class="brand"><span class="dot"></span>readme-doctor</span>
+    <span>Zero-backend · Runs 100% in your browser</span>
+  </div>
+
+  <div class="hero">
+    <h1>Does your README actually work for a first-time user?</h1>
+    <p>Paste any public GitHub repo to generate an interactive quickstart checklist, health score, copyable fix snippet, and shareable social card.</p>
+  </div>
+
+  <div class="panel">
+    <div class="tabs">
+      <button type="button" id="tab-gh" class="active" onclick="switchTab('gh')">GitHub Repo</button>
+      <button type="button" id="tab-md" onclick="switchTab('md')">Paste Markdown</button>
+    </div>
+
+    <div id="pane-gh">
+      <div class="input-row">
+        <div class="input-wrap">
+          <input type="text" id="repo-input" placeholder="owner/repo or https://github.com/owner/repo" onkeydown="if(event.key==='Enter')diagnoseRepo()">
+          <span class="kbd">/</span>
+        </div>
+        <button type="button" class="btn-primary" onclick="diagnoseRepo()">Diagnose</button>
+      </div>
+      <div class="samples">
+        <span>Try live:</span>
+        <button type="button" class="btn-ghost" onclick="quickRun('pallets/flask')">pallets/flask</button>
+        <button type="button" class="btn-ghost" onclick="quickRun('fastapi/fastapi')">fastapi/fastapi</button>
+        <button type="button" class="btn-ghost" onclick="quickRun('psf/requests')">psf/requests</button>
+      </div>
+    </div>
+
+    <div id="pane-md" class="hidden">
+      <textarea id="md-input" rows="7" placeholder="Paste any README.md here..."></textarea>
+      <div style="margin-top:10px"><button type="button" class="btn-primary" onclick="diagnosePasted()">Analyze Markdown</button></div>
+    </div>
+    <div id="error-box" class="err-box hidden"></div>
+  </div>
+
+  <div id="result" class="hidden"></div>
+</div>
+
+<script>
+const SHELL_LANGS = new Set(["", "sh", "bash", "zsh", "shell", "console", "powershell", "ps1", "cmd", "bat"]);
+const TOOL_PREREQS = {
+  docker: ["Docker", ["docker"]],
+  pnpm: ["pnpm", ["pnpm", "corepack"]],
+  yarn: ["Yarn", ["yarn", "corepack"]],
+  uv: ["uv", ["uv"]],
+  poetry: ["Poetry", ["poetry"]],
+  cargo: ["Rust / Cargo", ["rust", "cargo"]],
+  go: ["Go", ["golang", "go 1.", "go >="]],
+  npm: ["Node.js / npm", ["node", "npm"]],
+  npx: ["Node.js / npx", ["node", "npm", "npx"]],
+  python: ["Python", ["python"]],
+  python3: ["Python 3", ["python"]],
+  pip: ["Python / pip", ["python", "pip"]],
+  make: ["Make", ["make"]],
+};
+const SERVER_HINTS = ["npm run dev", "pnpm dev", "yarn dev", "uvicorn", "flask run", "http.server", "docker compose up", "next dev", "vite"];
+const SECRET_RE = /(YOUR_[A-Z0-9_]+|your[-_](?:api[-_])?key|<your[^>]+>|sk-[a-zA-Z0-9*._-]{3,})/i;
+const HARDCODED_PATH_RE = /(\/Users\/[A-Za-z0-9_.-]+\/|\/home\/[A-Za-z0-9_.-]+\/|[A-Z]:\\Users\\[A-Za-z0-9_.-]+\\)/;
+let lastReport = null;
+
+document.addEventListener("keydown", e => {
+  if (e.key === "/" && document.activeElement.tagName !== "INPUT" && document.activeElement.tagName !== "TEXTAREA") {
+    e.preventDefault();
+    document.getElementById("repo-input").focus();
+  }
+});
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+}
+
+function switchTab(which) {
+  document.getElementById("pane-gh").classList.toggle("hidden", which !== "gh");
+  document.getElementById("pane-md").classList.toggle("hidden", which !== "md");
+  document.getElementById("tab-gh").classList.toggle("active", which === "gh");
+  document.getElementById("tab-md").classList.toggle("active", which === "md");
+}
+
+function showError(msg) {
+  const el = document.getElementById("error-box");
+  el.textContent = msg;
+  el.classList.toggle("hidden", !msg);
+}
+
+function parseRepo(raw) {
+  const m = raw.trim().match(/^(?:https?:\/\/github\.com\/)?([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?(?:\/.*)?$/);
+  return m ? `${m[1]}/${m[2]}` : null;
+}
+
+function analyzeMarkdown(target, text) {
+  const commands = [], prose = [];
+  let heading = "Top", inFence = false, fenceLen = 0, fenceLang = "";
+  for (const raw of text.split(/\r?\n/)) {
+    const s = raw.trim();
+    if (!inFence) {
+      const open = s.match(/^(`{3,})([A-Za-z0-9_+-]*)\s*$/);
+      if (open) { inFence = true; fenceLen = open[1].length; fenceLang = open[2].toLowerCase(); continue; }
+      const h = s.match(/^#{1,6}\s+(.+)$/);
+      if (h) heading = h[1].trim();
+      prose.push(raw);
+      continue;
+    }
+    const close = s.match(/^(`{3,})\s*$/);
+    if (close && close[1].length >= fenceLen) { inFence = false; fenceLen = 0; fenceLang = ""; continue; }
+    if (SHELL_LANGS.has(fenceLang)) {
+      if (!s || s.startsWith("#")) continue;
+      const cleaned = s.replace(/^\$\s+/, "");
+      if (/^(=|-|\||usage:)/.test(cleaned)) continue;
+      commands.push({ heading, cmd: cleaned });
+    }
+  }
+
+  const proseLower = prose.join("\n").toLowerCase();
+  let score = 100, needsSecret = false, hasHardcoded = false;
+  const usedTools = new Set(), jsPms = new Set(), missing = [], issues = [], suggestions = [], steps = [];
+
+  commands.forEach((item, i) => {
+    const notes = [item.heading];
+    const first = (item.cmd.split(/\s+/)[0] || "").replace(/^\$/, "");
+    if (TOOL_PREREQS[first]) usedTools.add(first);
+    if (["npm", "pnpm", "yarn"].includes(first)) jsPms.add(first);
+    let err = false;
+    if (SECRET_RE.test(item.cmd)) { needsSecret = true; notes.push("Secret placeholder"); }
+    if (SERVER_HINTS.some(h => item.cmd.toLowerCase().includes(h))) notes.push("Background server");
+    if (HARDCODED_PATH_RE.test(item.cmd)) { hasHardcoded = true; err = true; notes.push("Hardcoded local path"); }
+    steps.push({ index: i + 1, cmd: item.cmd, err, note: notes.join(" · ") });
+  });
+
+  if (!commands.length) {
+    score -= 45;
+    issues.push("No executable shell commands found in README.");
+    suggestions.push("Add a fenced ```bash quickstart block with copy-pasteable commands.");
+  }
+  for (const t of [...usedTools].sort()) {
+    const [label, kws] = TOOL_PREREQS[t];
+    if (!kws.some(k => proseLower.includes(k))) missing.push(label);
+  }
+  if (missing.length) {
+    score -= Math.min(30, 10 * missing.length);
+    issues.push("Undocumented prerequisites: " + missing.join(", "));
+    suggestions.push("Add a Prerequisites section listing: " + missing.join(", "));
+  }
+  if (jsPms.size > 1) {
+    score -= 10;
+    const pms = [...jsPms].sort().join(", ");
+    issues.push(`Mixed JS package managers (${pms}).`);
+    suggestions.push(`Standardize on one package manager instead of mixing ${pms}.`);
+  }
+  if (hasHardcoded) {
+    score -= 20;
+    issues.push("Hardcoded local user path detected.");
+    suggestions.push("Replace hardcoded absolute user paths with relative paths or env vars.");
+  }
+  score = Math.max(0, score);
+  const status = (!commands.length || score < 55) ? "FAIL" : (needsSecret && score >= 80) ? "NEEDS_SECRET" : issues.length ? "PARTIAL" : "PASS";
+
+  let fixSnippet = "";
+  if (missing.length) {
+    fixSnippet = `## Prerequisites\n\nMake sure you have the following installed before running the quickstart:\n\n${missing.map(m => `- ${m}`).join("\n")}\n`;
+  }
+  return { target, status, score, missing, issues, suggestions, steps, fixSnippet };
+}
+
+function scoreColor(score) {
+  return score >= 85 ? "#34d399" : score >= 60 ? "#fbbf24" : "#fb7185";
+}
+
+function renderRing(score) {
+  const c = 2 * Math.PI * 46;
+  const dash = Math.max(0, Math.min(c, (score / 100) * c));
+  const col = scoreColor(score);
+  return `<svg width="116" height="116" viewBox="0 0 116 116">
+    <circle cx="58" cy="58" r="46" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="8"/>
+    <circle cx="58" cy="58" r="46" fill="none" stroke="${col}" stroke-width="8" stroke-linecap="round"
+            stroke-dasharray="${dash.toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 58 58)"/>
+    <text x="58" y="62" text-anchor="middle" fill="#fafafa" font-family="system-ui,sans-serif" font-size="28" font-weight="700">${score}</text>
+    <text x="58" y="79" text-anchor="middle" fill="#71717a" font-family="ui-monospace,monospace" font-size="11">/ 100</text>
+  </svg>`;
+}
+
+function renderReport(r, shareUrl) {
+  lastReport = r;
+  const colorMap = { PASS:"brightgreen", PARTIAL:"yellow", NEEDS_SECRET:"blue", FAIL:"red" };
+  const badgeMd = `![README Doctor](https://img.shields.io/badge/README%20Doctor-${encodeURIComponent(r.status + " | " + r.score + "/100")}-${colorMap[r.status]})`;
+  const stepsHtml = r.steps.map(s => `
+    <div class="step ${s.err ? "err" : ""}">
+      <div class="step-top">
+        <label class="step-check"><input type="checkbox" class="cb" onchange="toggleStep(this)"><span>Step ${String(s.index).padStart(2, "0")}</span></label>
+        <span>${s.err ? "Warning" : "Ready"}</span>
+      </div>
+      <div class="cmd-line">
+        <code class="cmd-code"><span class="cmd-prompt">$</span>${esc(s.cmd)}</code>
+        <button type="button" class="btn-ghost" onclick="copyText(this, ${JSON.stringify(s.cmd)})">Copy</button>
+      </div>
+      <div class="note">${esc(s.note)}</div>
+    </div>`).join("");
+
+  const resEl = document.getElementById("result");
+  resEl.innerHTML = `
+    <div class="panel">
+      <div class="bento">
+        <div class="ring-wrap">${renderRing(r.score)}</div>
+        <div>
+          <span class="pill pill-${esc(r.status)}">${esc(r.status)}</span>
+          <h2 class="repo-title">${esc(r.target)}</h2>
+          <p class="summary-text">${r.issues.length ? esc(r.issues.join(" · ")) : "Clean README structure, documented prerequisites, and copy-pasteable commands."}</p>
+          <div class="actions-row">
+            <button type="button" class="btn-ghost" onclick="downloadCard()">Download Share Card (PNG)</button>
+            <button type="button" class="btn-ghost" onclick="copyText(this, ${JSON.stringify(badgeMd)})">Copy Badge Markdown</button>
+            ${shareUrl ? `<button type="button" class="btn-ghost" onclick="copyText(this, ${JSON.stringify(shareUrl)})">Copy Share Link</button>` : ""}
+          </div>
+        </div>
+      </div>
+      <div class="metrics">
+        <div class="metric"><div class="metric-label">Extracted Steps</div><div class="metric-val">${r.steps.length}</div></div>
+        <div class="metric"><div class="metric-label">Missing Prereqs</div><div class="metric-val">${r.missing.length}</div></div>
+        <div class="metric"><div class="metric-label">Warnings</div><div class="metric-val">${r.issues.length}</div></div>
+      </div>
+    </div>
+
+    ${r.fixSnippet ? `
+    <div class="panel">
+      <div class="section-head">
+        <h2>Ready-to-Paste README Fix</h2>
+        <button type="button" class="btn-ghost" onclick="copyText(this, ${JSON.stringify(r.fixSnippet)})">Copy Markdown</button>
+      </div>
+      <pre class="snippet">${esc(r.fixSnippet)}</pre>
+    </div>` : ""}
+
+    ${r.suggestions.length ? `
+    <div class="panel">
+      <div class="section-head"><h2>Recommendations</h2></div>
+      <ul class="clean">${r.suggestions.map(s => `<li>${esc(s)}</li>`).join("")}</ul>
+    </div>` : ""}
+
+    <div class="panel">
+      <div class="section-head">
+        <h2>Interactive Quickstart Checklist</h2>
+        <div style="font-size:12px;color:var(--muted);font-family:var(--mono)">
+          <span id="prog">0 / ${r.steps.length}</span>
+          <span class="prog-bar"><span class="prog-fill" id="prog-fill"></span></span>
+        </div>
+      </div>
+      ${stepsHtml || "<p style='color:var(--dim);font-size:14px'>No shell commands extracted from this README.</p>"}
+    </div>`;
+  resEl.classList.remove("hidden");
+}
+
+function toggleStep(cb) {
+  cb.closest(".step").classList.toggle("done", cb.checked);
+  const boxes = [...document.querySelectorAll(".cb")];
+  const done = boxes.filter(b => b.checked).length;
+  const pct = boxes.length ? (done / boxes.length) * 100 : 0;
+  document.getElementById("prog").textContent = `${done} / ${boxes.length}`;
+  document.getElementById("prog-fill").style.width = `${pct}%`;
+}
+
+function copyText(btn, text) {
+  navigator.clipboard.writeText(text).then(() => {
+    const old = btn.textContent;
+    btn.textContent = "Copied";
+    setTimeout(() => btn.textContent = old, 1200);
+  });
+}
+
+function downloadCard() {
+  if (!lastReport) return;
+  const r = lastReport;
+  const canvas = document.createElement("canvas");
+  canvas.width = 1200; canvas.height = 630;
+  const ctx = canvas.getContext("2d");
+
+  ctx.fillStyle = "#09090b"; ctx.fillRect(0, 0, 1200, 630);
+  const grad = ctx.createRadialGradient(600, 0, 40, 600, 0, 720);
+  grad.addColorStop(0, "rgba(255,255,255,0.08)"); grad.addColorStop(1, "rgba(9,9,11,0)");
+  ctx.fillStyle = grad; ctx.fillRect(0, 0, 1200, 630);
+
+  ctx.strokeStyle = "rgba(255,255,255,0.1)"; ctx.lineWidth = 2;
+  ctx.strokeRect(36, 36, 1128, 558);
+
+  // Header
+  ctx.fillStyle = "#34d399"; ctx.beginPath(); ctx.arc(84, 92, 6, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#fafafa"; ctx.font = "600 22px ui-monospace, monospace";
+  ctx.fillText("readme-doctor", 102, 100);
+  ctx.fillStyle = "#71717a"; ctx.font = "400 18px ui-monospace, monospace";
+  ctx.fillText("README HEALTH REPORT", 880, 100);
+
+  // Repo name
+  ctx.fillStyle = "#fafafa"; ctx.font = "700 46px ui-monospace, monospace";
+  ctx.fillText(r.target.slice(0, 32), 78, 220);
+
+  // Status & summary
+  ctx.fillStyle = scoreColor(r.score); ctx.font = "700 24px ui-monospace, monospace";
+  ctx.fillText(`${r.status}  ·  ${r.steps.length} STEPS  ·  ${r.missing.length} MISSING PREREQS`, 78, 275);
+  ctx.fillStyle = "#a1a1aa"; ctx.font = "400 24px system-ui, sans-serif";
+  const summary = (r.issues.length ? r.issues[0] : "Clean README structure & quickstart commands.").slice(0, 68);
+  ctx.fillText(summary, 78, 340);
+
+  // Score ring on right
+  const cx = 980, cy = 315, rad = 96;
+  ctx.strokeStyle = "rgba(255,255,255,0.09)"; ctx.lineWidth = 14;
+  ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = scoreColor(r.score); ctx.lineCap = "round";
+  ctx.beginPath(); ctx.arc(cx, cy, rad, -Math.PI / 2, -Math.PI / 2 + (r.score / 100) * Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = "#fafafa"; ctx.font = "700 58px system-ui, sans-serif"; ctx.textAlign = "center";
+  ctx.fillText(String(r.score), cx, cy + 16);
+  ctx.fillStyle = "#71717a"; ctx.font = "500 18px ui-monospace, monospace";
+  ctx.fillText("/ 100", cx, cy + 48);
+
+  // Footer
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#52525b"; ctx.font = "400 18px ui-monospace, monospace";
+  ctx.fillText("github.com/jaychouya/readme-doctor", 78, 545);
+
+  const link = document.createElement("a");
+  link.download = `${r.target.replace(/[^a-z0-9]/gi, "_")}_readme_health.png`;
+  link.href = canvas.toDataURL("image/png");
+  link.click();
+}
+
+async function diagnoseRepo() {
+  showError("");
+  const repo = parseRepo(document.getElementById("repo-input").value);
+  if (!repo) return showError("Enter a valid GitHub repo like owner/repo or https://github.com/owner/repo");
+  const urls = [
+    `https://raw.githubusercontent.com/${repo}/HEAD/README.md`,
+    `https://raw.githubusercontent.com/${repo}/main/README.md`,
+    `https://raw.githubusercontent.com/${repo}/master/README.md`,
+  ];
+  for (const url of urls) {
+    try {
+      const resp = await fetch(url);
+      if (resp.ok) {
+        const md = await resp.text();
+        const share = `${location.origin}${location.pathname}?repo=${encodeURIComponent(repo)}`;
+        history.replaceState(null, "", `?repo=${encodeURIComponent(repo)}`);
+        renderReport(analyzeMarkdown(repo, md), share);
+        return;
+      }
+    } catch (_) {}
+  }
+  showError(`Could not fetch README.md for ${repo}. Check that the repo is public and has a README.md.`);
+}
+
+function quickRun(repo) {
+  document.getElementById("repo-input").value = repo;
+  diagnoseRepo();
+}
+
+function diagnosePasted() {
+  showError("");
+  const md = document.getElementById("md-input").value;
+  if (!md.trim()) return showError("Paste some Markdown first.");
+  renderReport(analyzeMarkdown("pasted/README.md", md), "");
+}
+
+const initRepo = new URLSearchParams(location.search).get("repo");
+if (initRepo) quickRun(initRepo);
+</script>
+</body>
+</html>
