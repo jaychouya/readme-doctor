@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Sequence
 
 from readme_doctor.core.doctor import diagnose_repository
-from readme_doctor.core.fetcher import prepare_target_source
+from readme_doctor.core.fetcher import fetch_github_readme_raw, prepare_target_source
 from readme_doctor.core.llm import OpenAICompatClient
 from readme_doctor.core.report import (
     render_leaderboard_markdown,
@@ -19,7 +19,7 @@ from readme_doctor.core.report import (
     write_report_bundle,
 )
 from readme_doctor.core.sandbox import create_sandbox
-from readme_doctor.core.static_analyzer import analyze_readme_static
+from readme_doctor.core.static_analyzer import analyze_readme_static, analyze_readme_text_static
 from readme_doctor.core.types import DiagnosisReport
 
 
@@ -130,6 +130,13 @@ def _run_single(
     temp_root: Path | None = None
     sandbox = create_sandbox(mode=args.sandbox, image=args.image) if mode == "ai" else None
     try:
+        if mode == "static" and not Path(target).expanduser().exists():
+            raw_md = fetch_github_readme_raw(target)
+            if raw_md is not None:
+                report = analyze_readme_text_static(target=target, readme_text=raw_md)
+                written = write_report_bundle(report, out_dir)
+                return report, written
+
         source_dir, temp_root = prepare_target_source(target)
         if mode == "static":
             report = analyze_readme_static(target=target, source_dir=source_dir)

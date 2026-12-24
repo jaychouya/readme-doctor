@@ -3,7 +3,26 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>readme-doctor — Interactive README Health Report</title>
+<title>readme-doctor — Interactive README Health Report &amp; Quickstart Checker</title>
+<meta name="description" content="Free open-source tool to turn any GitHub README.md into an interactive quickstart checklist, 0-100 health score, and verified fix patch — zero Docker or API key required to start.">
+<meta property="og:title" content="readme-doctor — Interactive README Health Report">
+<meta property="og:description" content="Check if first-time users get stuck on Step 1 of your GitHub README. Runs 100% in your browser, CLI, or GitHub Actions.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://jaychouya.github.io/readme-doctor/">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "readme-doctor",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "Web, Windows, macOS, Linux",
+  "url": "https://jaychouya.github.io/readme-doctor/",
+  "codeRepository": "https://github.com/jaychouya/readme-doctor",
+  "description": "Open-source README health checker and interactive quickstart generator with static browser lint and AI sandbox verification.",
+  "license": "https://opensource.org/licenses/MIT",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+}
+</script>
 <style>
   :root {
     --bg: #09090b;
@@ -468,7 +487,7 @@ function renderReport(r, shareUrl) {
         </div>
         <div class="cmd-line">
           <code class="cmd-code"><span class="cmd-prompt">$</span>${esc(s.cmd)}</code>
-          <button type="button" class="btn-ghost" onclick="copyText(this, ${JSON.stringify(s.cmd)})">${esc(d.copy)}</button>
+          <button type="button" class="btn-ghost" data-copy="${esc(s.cmd)}">${esc(d.copy)}</button>
         </div>
         ${s.note ? `<div class="note">${esc(s.note)}</div>` : ""}
       </div>`).join("");
@@ -486,8 +505,8 @@ function renderReport(r, shareUrl) {
           <p class="honest-note">${esc(d.honestNote)}</p>
           <div class="actions-row">
             <button type="button" class="btn-ghost" onclick="downloadCard()">${esc(d.btnCard)}</button>
-            <button type="button" class="btn-ghost" onclick="copyText(this, ${JSON.stringify(badgeMd)})">${esc(d.btnBadge)}</button>
-            ${shareUrl ? `<button type="button" class="btn-ghost" onclick="copyText(this, ${JSON.stringify(shareUrl)})">${esc(d.btnShare)}</button>` : ""}
+            <button type="button" class="btn-ghost" data-copy="${esc(badgeMd)}">${esc(d.btnBadge)}</button>
+            ${shareUrl ? `<button type="button" class="btn-ghost" data-copy="${esc(shareUrl)}">${esc(d.btnShare)}</button>` : ""}
           </div>
         </div>
       </div>
@@ -502,7 +521,7 @@ function renderReport(r, shareUrl) {
     <div class="panel">
       <div class="section-head">
         <h2>${esc(d.fixTitle)}</h2>
-        <button type="button" class="btn-ghost" onclick="copyText(this, ${JSON.stringify(r.fixSnippet)})">${esc(d.copyMd)}</button>
+        <button type="button" class="btn-ghost" data-copy="${esc(r.fixSnippet)}">${esc(d.copyMd)}</button>
       </div>
       <pre class="snippet">${esc(r.fixSnippet)}</pre>
     </div>` : ""}
@@ -534,6 +553,12 @@ function toggleStep(cb) {
   document.getElementById("prog").textContent = `${done} / ${boxes.length}`;
   document.getElementById("prog-fill").style.width = `${pct}%`;
 }
+
+document.addEventListener("click", e => {
+  const btn = e.target.closest("button[data-copy]");
+  if (!btn) return;
+  copyText(btn, btn.getAttribute("data-copy") || "");
+});
 
 function copyText(btn, text) {
   navigator.clipboard.writeText(text).then(() => {

@@ -65,6 +65,30 @@ readme-doctor --batch repos.txt --out ./trending-audit
 | **2. Local Temp Sandbox + AI** | No | Yes | Real execution in a stripped-env temp copy with explicit safety confirmation (`--yes` for scripts) |
 | **3. Clean Docker / CI + AI** | Yes (or CI) | Yes | Highest-fidelity clean OS verification, deterministic exit-code guardrails, TTFV timing & `readme-fix.patch` |
 
+---
+
+## How `readme-doctor` Compares to Alternatives
+
+| Tool | Requires README Annotations? | Catches Missing Prereqs & Stale Commands? | Zero-Install Browser Mode? | Auto Fix Patch? |
+| :--- | :---: | :---: | :---: | :---: |
+| **`readme-doctor`** | **No** | **Yes (Static + AI Sandbox)** | **Yes (GitHub Pages)** | **Yes (`readme-fix.patch`)** |
+| `runme` / `mdsh` | Often (code block metadata) | Runs blocks, breaks on OS branches / placeholders | No | No |
+| `doctest` / `cargo test --doc` | Language-specific only | Tests code snippets, not full setup instructions | No | No |
+| Manual GitHub Actions CI | Must maintain separate YAML | Only checks what you remember to script | No | No |
+
+---
+
+## FAQ
+
+**How do I test if my GitHub README works for new users?**
+Paste your `owner/repo` into [jaychouya.github.io/readme-doctor](https://jaychouya.github.io/readme-doctor/) for an instant static health score, or run `readme-doctor owner/repo --mode ai --sandbox docker` to execute every quickstart step inside a clean Linux container and measure real Time-to-First-Value (TTFV).
+
+**Can I use `readme-doctor` without Docker or an OpenAI API key?**
+Yes. Both the browser web app and `readme-doctor . --mode static` run with zero Docker, zero API keys, and zero third-party Python dependencies.
+
+**Which LLM providers are supported in AI execution mode?**
+Any OpenAI-compatible API works out of the box via `OPENAI_API_KEY`, `OPENAI_BASE_URL`, and `README_DOCTOR_MODEL` — including OpenAI, DeepSeek, Gemini (OpenAI-compat), OpenRouter, and local Ollama.
+
 ## Run Tests
 
 ```powershell

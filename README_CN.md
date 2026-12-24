@@ -68,6 +68,30 @@ readme-doctor --batch repos.txt --out ./trending-audit
 | **2. 本地临时沙盒 + AI** | 不需要 | 需要 | 剥离敏感环境变量后真实执行命令，运行前强制二次安全确认（脚本可加 `--yes`） |
 | **3. 干净 Docker / CI + AI** | 需要（或用 CI） | 需要 | 真正空白系统隔离复现 + 确定性退出码防幻觉护栏，产出真实跑通耗时与 `readme-fix.patch` |
 
+---
+
+## 与现有方案对比
+
+| 工具 | 需要改造 README 吗？ | 能查漏写前置环境 / 过期命令？ | 免安装浏览器版？ | 自动生成修复补丁？ |
+| :--- | :---: | :---: | :---: | :---: |
+| **`readme-doctor`** | **不需要** | **支持（静态 + AI 沙盒）** | **支持（GitHub Pages）** | **支持（`readme-fix.patch`）** |
+| `runme` / `mdsh` | 通常需要加标记 | 遇多系统分支/密钥占位符易误报 | 不支持 | 不支持 |
+| `doctest` / `cargo test --doc` | 仅限单语言代码块 | 只测函数片段，不测完整安装流程 | 不支持 | 不支持 |
+| 手写 GitHub Actions | 需单独维护重复脚本 | 只能测自己提前写死的步骤 | 不支持 | 不支持 |
+
+---
+
+## 常见问题（FAQ）
+
+**如何检测我的开源项目 README 新人能不能跑通？**
+打开 [jaychouya.github.io/readme-doctor](https://jaychouya.github.io/readme-doctor/) 输入 `owner/repo` 即可 3 秒静态体检；如需真实模拟新人从零执行，运行 `readme-doctor owner/repo --mode ai --sandbox docker` 即可在干净 Linux 容器内实测跑通耗时并生成修复补丁。
+
+**没有 Docker 或 OpenAI Key 能用吗？**
+完全可以。网页版和 `readme-doctor . --mode static` 均不需要 Docker、不需要 API Key、不需要安装任何第三方 Python 依赖包。
+
+**AI 实跑模式支持哪些大模型？**
+支持所有 OpenAI 兼容接口（通过 `OPENAI_API_KEY`、`OPENAI_BASE_URL`、`README_DOCTOR_MODEL` 配置），包括 OpenAI、DeepSeek、Gemini、OpenRouter 以及本地 Ollama。
+
 ## 运行测试
 
 ```powershell

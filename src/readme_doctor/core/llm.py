@@ -2,9 +2,12 @@ from __future__ import annotations
 
 import json
 import os
+import time
 import urllib.error
 import urllib.request
 from typing import Any, Protocol
+
+_RETRYABLE_HTTP = {429, 502, 503, 504}
 
 
 class LLMClient(Protocol):
@@ -58,14 +61,27 @@ class OpenAICompatClient:
             },
             method="POST",
         )
-        try:
-            with urllib.request.urlopen(req, timeout=self.timeout_sec) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-        except urllib.error.HTTPError as exc:
-            err_body = exc.read().decode("utf-8", errors="replace")[:500]
-            raise RuntimeError(f"LLM API error (HTTP {exc.code}): {err_body}") from exc
-        except urllib.error.URLError as exc:
-            raise RuntimeError(f"LLM network error: {exc.reason}") from exc
+        last_err: Exception | None = None
+        for attempt in range(3):
+            try:
+                with urllib.request.urlopen(req, timeout=self.timeout_sec) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                break
+            except urllib.error.HTTPError as exc:
+                err_body = exc.read().decode("utf-8", errors="replace")[:500]
+                last_err = RuntimeError(f"LLM API error (HTTP {exc.code}): {err_body}")
+                if exc.code in _RETRYABLE_HTTP and attempt < 2:
+                    time.sleep(2**attempt)
+                    continue
+                raise last_err from exc
+            except urllib.error.URLError as exc:
+                last_err = RuntimeError(f"LLM network error: {exc.reason}")
+                if attempt < 2:
+                    time.sleep(2**attempt)
+                    continue
+                raise last_err from exc
+        else:
+            raise last_err or RuntimeError("LLM request failed after retries.")
 
         choices = data.get("choices") or []
         if not choices or "message" not in choices[0]:

@@ -3,8 +3,10 @@ from __future__ import annotations
 import os
 import shlex
 import shutil
+import signal
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -278,6 +280,27 @@ class LocalTempSandbox:
         with tempfile.NamedTemporaryFile(mode="w+", encoding="utf-8", delete=False) as log_file:
             log_path = Path(log_file.name)
         proc: subprocess.Popen[str] | None = None
+        popen_kwargs: dict[str, Any] = {}
+        if sys.platform == "win32":
+            popen_kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+        else:
+            popen_kwargs["start_new_session"] = True
+
+        def _kill_tree(p: subprocess.Popen[str]) -> None:
+            if p.poll() is not None:
+                return
+            if sys.platform == "win32":
+                subprocess.run(
+                    ["taskkill", "/F", "/T", "/PID", str(p.pid)],
+                    capture_output=True,
+                    timeout=10,
+                )
+            else:
+                try:
+                    os.killpg(p.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+
         try:
             with log_path.open("w", encoding="utf-8", errors="replace") as lf:
                 proc = subprocess.Popen(
@@ -289,6 +312,7 @@ class LocalTempSandbox:
                     stdout=lf,
                     stderr=subprocess.STDOUT,
                     text=True,
+                    **popen_kwargs,
                 )
                 time.sleep(max(1, int(wait_sec)))
                 alive = proc.poll() is None
@@ -300,7 +324,7 @@ class LocalTempSandbox:
                     except OSError:
                         port_open = False
                 if alive:
-                    proc.terminate()
+                    _kill_tree(proc)
                     try:
                         proc.wait(timeout=3)
                     except subprocess.TimeoutExpired:
@@ -316,15 +340,15 @@ class LocalTempSandbox:
                 port_open=port_open,
             )
         finally:
-            if proc and proc.poll() is None:
-                proc.kill()
+            if proc:
+                _kill_tree(proc)
             log_path.unlink(missing_ok=True)
 
     def read_file(self, rel_path: str) -> str:
         ws = self._require_workspace()
         safe = _validate_rel_path(rel_path)
         target = (ws / safe).resolve()
-        if not str(target).startswith(str(ws)):
+        if not target.is_relative_to(ws):
             raise ValueError(f"Path escapes workspace: {rel_path}")
         if not target.is_file():
             raise FileNotFoundError(f"File not found: {safe}")

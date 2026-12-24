@@ -256,12 +256,21 @@ def diagnose_repository(
                 )
             elif name == "start_background_and_check":
                 cmd = str(args.get("command", "")).strip()
-                port = args.get("port")
-                wait_sec = int(args.get("wait_sec") or 5)
                 reason = str(args.get("reason", ""))
-                res = sandbox.start_background_and_check(
-                    cmd, port=int(port) if port is not None else None, wait_sec=wait_sec
-                )
+                try:
+                    raw_port = args.get("port")
+                    port_val = int(raw_port) if raw_port is not None and raw_port != "" else None
+                    wait_sec = max(1, min(30, int(args.get("wait_sec") or 5)))
+                except (TypeError, ValueError) as exc:
+                    messages.append(
+                        {
+                            "role": "tool",
+                            "tool_call_id": call_id,
+                            "content": json.dumps({"error": f"Invalid numeric argument: {exc}"}),
+                        }
+                    )
+                    continue
+                res = sandbox.start_background_and_check(cmd, port=port_val, wait_sec=wait_sec)
                 snippet = truncate_output(res.stdout or res.stderr, 4000)
                 steps.append(
                     StepRecord(
@@ -271,7 +280,7 @@ def diagnose_repository(
                         exit_code=res.exit_code,
                         duration_sec=res.duration_sec,
                         output_snippet=snippet,
-                        note=f"{reason} (port_open={res.port_open})" if port is not None else reason,
+                        note=f"{reason} (port_open={res.port_open})" if port_val is not None else reason,
                     )
                 )
                 tool_content = json.dumps(

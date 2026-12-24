@@ -88,10 +88,7 @@ def _extract_shell_commands(readme_text: str) -> tuple[list[tuple[str, str]], li
 
 def analyze_readme_static(target: str, source_dir: Path) -> DiagnosisReport:
     """Zero-Docker, zero-LLM deterministic README health & visualization analyzer."""
-    t0 = time.monotonic()
-    created_at = datetime.now(timezone.utc).isoformat()
     readme_name, readme_text = _find_readme(source_dir)
-
     if not readme_name:
         return DiagnosisReport(
             target=target,
@@ -99,14 +96,21 @@ def analyze_readme_static(target: str, source_dir: Path) -> DiagnosisReport:
             image=None,
             model="static-analyzer",
             status="FAIL",
-            ttfv_sec=round(time.monotonic() - t0, 2),
+            ttfv_sec=0.0,
             summary="Score 0/100: No README file found in repository root.",
             root_cause="Missing README.md in repository root.",
             suggestions=["Add a README.md with prerequisites and copy-pasteable quickstart commands."],
             original_readme="",
             steps=[],
-            created_at=created_at,
+            created_at=datetime.now(timezone.utc).isoformat(),
         )
+    return analyze_readme_text_static(target=target, readme_text=readme_text)
+
+
+def analyze_readme_text_static(target: str, readme_text: str) -> DiagnosisReport:
+    """Analyze raw README markdown text directly (no disk/zipball required)."""
+    t0 = time.monotonic()
+    created_at = datetime.now(timezone.utc).isoformat()
 
     commands, prose_lines = _extract_shell_commands(readme_text)
     prose_lower = "\n".join(prose_lines).lower()

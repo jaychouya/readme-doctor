@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from readme_doctor.core.doctor import diagnose_repository
-from readme_doctor.core.fetcher import parse_github_target, prepare_target_source
+from readme_doctor.core.fetcher import _safe_extract_zip, parse_github_target, prepare_target_source
 from readme_doctor.core.sandbox import LocalTempSandbox, truncate_output
 from readme_doctor.core.types import CommandResult
 
@@ -172,6 +172,61 @@ class DoctorTests(unittest.TestCase):
         report = diagnose_repository("owner/broken", sb, llm)
         self.assertEqual(report.status, "PARTIAL")
         self.assertIn("Guardrail", report.root_cause or "")
+
+    def test_malformed_llm_port_arg_does_not_crash_loop(self) -> None:
+        sb = FakeSandbox(files={"README.md": "# Server\nRun `python -m http.server`."})
+        llm = ScriptedLLM(
+            [
+                {
+                    "role": "assistant",
+                    "tool_calls": [
+                        {
+                            "id": "c1",
+                            "type": "function",
+                            "function": {
+                                "name": "start_background_and_check",
+                                "arguments": json.dumps(
+                                    {"command": "python -m http.server", "port": "not-an-int", "reason": "bad port"}
+                                ),
+                            },
+                        }
+                    ],
+                },
+                {
+                    "role": "assistant",
+                    "tool_calls": [
+                        {
+                            "id": "c2",
+                            "type": "function",
+                            "function": {
+                                "name": "finish_diagnosis",
+                                "arguments": json.dumps({"status": "FAIL", "summary": "Stopped cleanly."}),
+                            },
+                        }
+                    ],
+                },
+            ]
+        )
+        report = diagnose_repository("owner/srv", sb, llm)
+        self.assertEqual(report.status, "FAIL")
+
+    def test_zip_extract_blocks_sibling_prefix_traversal(self) -> None:
+        import io
+        import zipfile
+
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            zf.writestr("../extracted_evil/pwned.txt", "boom")
+        buf.seek(0)
+        parent = Path(tempfile.mkdtemp(prefix="rd-zip-test-"))
+        dest = parent / "extracted"
+        dest.mkdir()
+        try:
+            with zipfile.ZipFile(buf) as zf:
+                with self.assertRaises(ValueError):
+                    _safe_extract_zip(zf, dest)
+        finally:
+            shutil.rmtree(parent, ignore_errors=True)
 
     def test_max_steps_exhaustion_returns_partial(self) -> None:
         sb = FakeSandbox(files={"README.md": "# Demo"})
