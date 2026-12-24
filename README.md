@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/banner.svg" alt="readme-doctor — Interactive README Health Report" width="100%" />
+  <img src="docs/banner.svg" alt="readme-doctor — Run your README.md on every PR" width="100%" />
 </p>
 
 <p align="center">
@@ -7,29 +7,106 @@
 </p>
 
 <p align="center">
-  <a href="https://jaychouya.github.io/readme-doctor/"><img src="https://img.shields.io/badge/try%20live-web%20app-10b981?style=flat-square" alt="Try Live Web App"></a>
+  <a href="action.yml"><img src="https://img.shields.io/badge/GitHub%20Action-ready-10b981?style=flat-square" alt="GitHub Action"></a>
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/python-3.12%2B-18181b?style=flat-square" alt="Python 3.12+"></a>
-  <a href="#quickstart"><img src="https://img.shields.io/badge/dependencies-zero-18181b?style=flat-square" alt="Zero Dependencies"></a>
+  <a href="#cli-usage"><img src="https://img.shields.io/badge/dependencies-zero-18181b?style=flat-square" alt="Zero Dependencies"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-18181b?style=flat-square" alt="MIT License"></a>
 </p>
 
-**Will a first-time user get stuck on Step 1 of your README?**
+**CI tests your code. `readme-doctor` tests whether a newcomer can actually follow your `README.md`.**
 
-`readme-doctor` turns any `README.md` into an interactive quickstart checklist, health score, and copyable fix patch — **in your browser (0 setup), CLI, or GitHub Actions**.
+Most open-source projects lose first-time users on Step 1 of their README (missing prerequisites, outdated flags, undocumented env vars). Maintainers never notice because their own machines have cached packages and global tools.
+
+`readme-doctor` runs an AI newcomer simulator inside **GitHub's free clean Ubuntu runner** (or local Docker) on every PR, executes your actual quickstart commands with deterministic exit-code guardrails, and posts the exact failing step + a ready-to-apply `readme-fix.patch` right on your Pull Request.
 
 ---
 
-## Try It in 3 Seconds
+## Add to Your Repo in 30 Seconds (GitHub Action)
 
-- **In Browser (Recommended)**: Open **[jaychouya.github.io/readme-doctor](https://jaychouya.github.io/readme-doctor/)** — paste any `owner/repo` or raw Markdown for an instant bilingual interactive checklist, 0–100 score, and PNG share card (**zero Docker, zero API key**).
-- **In Terminal (1 command, Python 3.12+)**:
+No Docker setup required — GitHub Actions already gives you a fresh, disposable Ubuntu VM on every run.
+
+Create `.github/workflows/readme-doctor.yml`:
+
+```yaml
+name: README Doctor
+on:
+  pull_request:
+    paths: ["README.md", "pyproject.toml", "package.json"]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  verify-readme:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jaychouya/readme-doctor@main
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          # Works with DeepSeek, Gemini (OpenAI-compat), OpenRouter, etc.:
+          # OPENAI_BASE_URL: https://api.deepseek.com/v1
+        with:
+          model: gpt-4o-mini
+```
+
+### What It Posts on Your PR
+
+> ### ❌ README Doctor: `FAIL` (18.4s)
+>
+> Fails on quickstart step 2 because `pnpm` is required but never mentioned.
+>
+> **Root cause:** `pnpm install` exited with 127 (command not found).
+> **Missing prerequisites:** `pnpm`, `Node.js >= 20`
+>
+> | # | Action | Exit | Time | Command |
+> | :---: | :--- | :---: | :---: | :--- |
+> | 1 | `run_command` | `0` | 1.2s | `node -v` |
+> | 2 | `run_command` | `127` | 0.1s | `pnpm install` |
+>
+> *(Includes collapsible `readme-fix.patch` diff and native GitHub Job Summary.)*
+
+---
+
+## Why It Doesn't Break Like Regex README Runners
+
+| Tool | Requires README Annotations? | Handles OS Branches, Servers & Placeholders? | Deterministic Exit-Code Guardrail? | Auto `readme-fix.patch`? |
+| :--- | :---: | :---: | :---: | :---: |
+| **`readme-doctor`** | **No** | **Yes (AI Agent + Port Probe + `NEEDS_SECRET`)** | **Yes (blocks hallucinated `PASS`)** | **Yes** |
+| `runme` / `mdsh` | Often | Breaks on multi-OS blocks, `npm run dev`, or `API_KEY=xxx` | N/A | No |
+| `doctest` / `cargo test --doc` | Language-specific | Only tests code snippets, not full setup instructions | Yes | No |
+| Manual CI script | Must maintain duplicate YAML | Only checks what you remember to script | Yes | No |
+
+---
+
+## CLI Usage (Zero Third-Party Dependencies)
+
+Requires **Python 3.12+**:
 
 ```bash
-pip install -e . && readme-doctor .
+pip install -e .
+
+# Live AI verification in a clean Docker container (recommended locally)
+export OPENAI_API_KEY="your-key"
+readme-doctor owner/repo --mode ai --sandbox docker
+
+# Batch-audit multiple repos and generate leaderboard.md
+readme-doctor --batch repos.txt --out ./audit-results
 ```
 
 <details>
-<summary>More ways to run (no-install PowerShell, live AI sandbox, batch leaderboard, GitHub Action)</summary>
+<summary>More CLI options (DeepSeek/Ollama, static lint without API key, Windows PowerShell)</summary>
+
+```bash
+# Any OpenAI-compatible provider
+export OPENAI_BASE_URL="https://api.deepseek.com/v1"
+export README_DOCTOR_MODEL="deepseek-chat"
+readme-doctor owner/repo --mode ai --sandbox docker
+
+# Fast zero-key static lint only
+readme-doctor . --mode static
+```
 
 ```powershell
 # Windows PowerShell without installing
@@ -37,57 +114,20 @@ $env:PYTHONPATH = "src"
 python -m readme_doctor . --mode static
 ```
 
-```bash
-# Live AI execution in a clean Docker container (generates TTFV + readme-fix.patch)
-export OPENAI_API_KEY="your-key"
-readme-doctor owner/repo --mode ai --sandbox docker
-
-# Batch-audit multiple repos into a publish-ready leaderboard.md
-readme-doctor --batch repos.txt --out ./trending-audit
-```
-
-```yaml
-# GitHub Actions (5-line CI check)
-- uses: jaychouya/readme-doctor@main
-  with:
-    mode: static # switch to 'ai' + OPENAI_API_KEY for live execution
-```
-
 </details>
-
----
-
-## Progressive 3-Tier Modes
-
-| Mode | Docker? | API Key? | What it checks |
-| :--- | :---: | :---: | :--- |
-| **1. Browser / Static CLI** | No | No | Instant interactive checklist (grouped by section), 0–100 score, undocumented prerequisites, hardcoded local paths, mixed package managers (`LINT OK`, not executed) |
-| **2. Local Temp Sandbox + AI** | No | Yes | Real execution in a stripped-env temp copy with explicit safety confirmation (`--yes` for scripts) |
-| **3. Clean Docker / CI + AI** | Yes (or CI) | Yes | Highest-fidelity clean OS verification, deterministic exit-code guardrails, TTFV timing & `readme-fix.patch` |
-
----
-
-## How `readme-doctor` Compares to Alternatives
-
-| Tool | Requires README Annotations? | Catches Missing Prereqs & Stale Commands? | Zero-Install Browser Mode? | Auto Fix Patch? |
-| :--- | :---: | :---: | :---: | :---: |
-| **`readme-doctor`** | **No** | **Yes (Static + AI Sandbox)** | **Yes (GitHub Pages)** | **Yes (`readme-fix.patch`)** |
-| `runme` / `mdsh` | Often (code block metadata) | Runs blocks, breaks on OS branches / placeholders | No | No |
-| `doctest` / `cargo test --doc` | Language-specific only | Tests code snippets, not full setup instructions | No | No |
-| Manual GitHub Actions CI | Must maintain separate YAML | Only checks what you remember to script | No | No |
 
 ---
 
 ## FAQ
 
 **How do I test if my GitHub README works for new users?**
-Paste your `owner/repo` into [jaychouya.github.io/readme-doctor](https://jaychouya.github.io/readme-doctor/) for an instant static health score, or run `readme-doctor owner/repo --mode ai --sandbox docker` to execute every quickstart step inside a clean Linux container and measure real Time-to-First-Value (TTFV).
+Add `uses: jaychouya/readme-doctor@main` to a GitHub Actions workflow. On every PR, it executes your README's quickstart commands on a fresh `ubuntu-latest` VM and comments with any broken step and a `readme-fix.patch`.
 
-**Can I use `readme-doctor` without Docker or an OpenAI API key?**
-Yes. Both the browser web app and `readme-doctor . --mode static` run with zero Docker, zero API keys, and zero third-party Python dependencies.
+**Does it prevent AI hallucinations?**
+Yes. A deterministic guardrail in `doctor.py` blocks the LLM from reporting `PASS` if zero commands ran or if the last executed command returned a non-zero exit code.
 
-**Which LLM providers are supported in AI execution mode?**
-Any OpenAI-compatible API works out of the box via `OPENAI_API_KEY`, `OPENAI_BASE_URL`, and `README_DOCTOR_MODEL` — including OpenAI, DeepSeek, Gemini (OpenAI-compat), OpenRouter, and local Ollama.
+**Which LLM providers are supported?**
+Any OpenAI-compatible `/v1/chat/completions` endpoint via `OPENAI_API_KEY`, `OPENAI_BASE_URL`, and `README_DOCTOR_MODEL` (OpenAI, DeepSeek, Gemini OpenAI-compat, OpenRouter, Ollama).
 
 ## Run Tests
 

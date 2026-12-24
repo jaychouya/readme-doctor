@@ -14,6 +14,8 @@ from readme_doctor.core.doctor import diagnose_repository
 from readme_doctor.core.fetcher import fetch_github_readme_raw, prepare_target_source
 from readme_doctor.core.llm import OpenAICompatClient
 from readme_doctor.core.report import (
+    build_readme_patch,
+    render_github_summary,
     render_leaderboard_markdown,
     render_terminal_summary,
     write_report_bundle,
@@ -154,6 +156,15 @@ def _run_single(
                     command_timeout_sec=args.timeout,
                 )
         written = write_report_bundle(report, out_dir)
+        patch_text = build_readme_patch(report.original_readme, report.updated_readme)
+        md_summary = render_github_summary(report, patch=patch_text)
+        summary_md_path = out_dir / "summary.md"
+        summary_md_path.write_text(md_summary, encoding="utf-8")
+        written["summary_md"] = summary_md_path
+        gh_summary = os.environ.get("GITHUB_STEP_SUMMARY")
+        if gh_summary:
+            with Path(gh_summary).open("a", encoding="utf-8") as fh:
+                fh.write(md_summary + "\n")
         return report, written
     finally:
         if sandbox is not None:

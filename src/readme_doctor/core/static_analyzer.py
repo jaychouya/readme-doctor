@@ -52,6 +52,27 @@ def _extract_shell_commands(readme_text: str) -> tuple[list[tuple[str, str]], li
     in_fence = False
     fence_len = 0
     fence_lang = ""
+    fence_lines: list[str] = []
+
+    def _flush_fence() -> None:
+        nonlocal prompt_prefix_count
+        if fence_lang not in _SHELL_LANGS or not fence_lines:
+            return
+        has_prompts = any(re.match(r"^\$\s+", ln) for ln in fence_lines)
+        for ln in fence_lines:
+            if not ln or ln.startswith("#"):
+                continue
+            if has_prompts:
+                if not re.match(r"^\$\s+", ln):
+                    # Lines without '$ ' inside a prompt block are terminal output, not commands.
+                    continue
+                prompt_prefix_count += 1
+                cleaned = re.sub(r"^\$\s+", "", ln)
+            else:
+                if ln.startswith(("=", "-", "|", "*", "╭", "│", "╰", "INFO:", "WARNING:", "usage:")):
+                    continue
+                cleaned = ln
+            commands.append((current_heading, cleaned))
 
     for raw_line in readme_text.splitlines():
         stripped = raw_line.strip()
@@ -61,6 +82,7 @@ def _extract_shell_commands(readme_text: str) -> tuple[list[tuple[str, str]], li
                 in_fence = True
                 fence_len = len(open_match.group(1))
                 fence_lang = open_match.group(2).lower()
+                fence_lines = []
                 continue
             h_match = _HEADING_RE.match(stripped)
             if h_match:
@@ -70,21 +92,14 @@ def _extract_shell_commands(readme_text: str) -> tuple[list[tuple[str, str]], li
 
         close_match = _FENCE_CLOSE_RE.match(stripped)
         if close_match and len(close_match.group(1)) >= fence_len:
+            _flush_fence()
             in_fence = False
             fence_len = 0
             fence_lang = ""
+            fence_lines = []
             continue
 
-        if fence_lang in _SHELL_LANGS:
-            # Skip comments, blank lines, and obvious non-command output lines.
-            if not stripped or stripped.startswith("#"):
-                continue
-            if re.match(r"^\$\s+", stripped):
-                prompt_prefix_count += 1
-            cleaned = re.sub(r"^\$\s+", "", stripped)
-            if cleaned.startswith(("=", "-", "|", "usage:")):
-                continue
-            commands.append((current_heading, cleaned))
+        fence_lines.append(stripped)
 
     return commands, prose, prompt_prefix_count
 

@@ -1,20 +1,24 @@
 name: "README Doctor"
-description: "Check whether your repository's README is healthy and executable for first-time users."
+description: "Actually run your repository's README.md from scratch on every PR, catch broken steps, and post a fix patch."
 branding:
   icon: "check-circle"
   color: "green"
 
 inputs:
   mode:
-    description: "Analysis mode: auto, static (zero API key), or ai (live execution)."
+    description: "Execution mode: ai (runs README commands on this clean runner) or static (fast lint only)."
     required: false
-    default: "auto"
-  sandbox:
-    description: "Sandbox backend for AI mode: local (uses this clean GitHub runner VM) or docker."
+    default: "ai"
+  model:
+    description: "Optional OpenAI-compatible model name (default: gpt-4o-mini)."
     required: false
-    default: "local"
+    default: ""
+  comment_on_pr:
+    description: "Post the diagnosis report and readme-fix.patch as a Pull Request comment."
+    required: false
+    default: "true"
   out:
-    description: "Output directory for HTML/JSON report and optional readme-fix.patch."
+    description: "Output directory for report files."
     required: false
     default: "readme-doctor-output"
 
@@ -25,11 +29,30 @@ runs:
       uses: actions/setup-python@v5
       with:
         python-version: "3.12"
-    - name: Run readme-doctor
+    - name: Run readme-doctor on clean GitHub runner
+      id: doctor
       shell: bash
+      continue-on-error: true
       run: |
+        MODEL_ARG=""
+        if [ -n "${{ inputs.model }}" ]; then
+          MODEL_ARG="--model ${{ inputs.model }}"
+        fi
         PYTHONPATH="${{ github.action_path }}/src" python -m readme_doctor . \
           --mode "${{ inputs.mode }}" \
-          --sandbox "${{ inputs.sandbox }}" \
+          --sandbox local \
           --out "${{ inputs.out }}" \
-          --yes
+          --yes \
+          $MODEL_ARG
+        echo "exit_code=$?" >> "$GITHUB_OUTPUT"
+    - name: Comment on Pull Request
+      if: inputs.comment_on_pr == 'true' && github.event_name == 'pull_request' && hashFiles(format('{0}/summary.md', inputs.out)) != ''
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        gh pr comment "${{ github.event.pull_request.number }}" --body-file "${{ inputs.out }}/summary.md" || true
+    - name: Propagate failure status
+      if: steps.doctor.outputs.exit_code != '0'
+      shell: bash
+      run: exit "${{ steps.doctor.outputs.exit_code }}"

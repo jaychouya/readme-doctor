@@ -9,6 +9,7 @@ from pathlib import Path
 from readme_doctor.core.report import (
     build_badge_markdown,
     build_readme_patch,
+    render_github_summary,
     render_leaderboard_markdown,
     render_terminal_summary,
     write_report_bundle,
@@ -89,6 +90,14 @@ class ReportTests(unittest.TestCase):
         self.assertIn("# README Health Leaderboard", md)
         self.assertIn("`owner/demo`", md)
         self.assertIn("**FAIL**", md)
+
+    def test_github_summary_markdown(self) -> None:
+        r1 = self._sample_report()
+        patch = build_readme_patch(r1.original_readme, r1.updated_readme)
+        md = render_github_summary(r1, patch=patch)
+        self.assertIn("README Doctor: `FAIL`", md)
+        self.assertIn("readme-fix.patch", md)
+        self.assertIn("```diff", md)
 
 
 if __name__ == "__main__":

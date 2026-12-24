@@ -252,6 +252,39 @@ def write_report_bundle(report: DiagnosisReport, out_dir: Path) -> dict[str, Pat
     return written
 
 
+def render_github_summary(report: DiagnosisReport, patch: str | None = None) -> str:
+    """Render concise GitHub-flavored Markdown for $GITHUB_STEP_SUMMARY and PR comments."""
+    icon = {"PASS": "✅", "PARTIAL": "⚠️", "NEEDS_SECRET": "🔑", "FAIL": "❌"}.get(report.status, "ℹ️")
+    lines = [
+        f"### {icon} README Doctor: `{_display_status(report)}` ({report.ttfv_sec:.1f}s)",
+        "",
+        report.summary,
+    ]
+    if report.root_cause:
+        lines.extend(["", f"**Root cause:** {report.root_cause}"])
+    if report.missing_prereqs:
+        lines.extend(["", "**Missing prerequisites:** " + ", ".join(f"`{p}`" for p in report.missing_prereqs)])
+    if report.steps:
+        lines.extend(["", "| # | Action | Exit | Time | Command |", "| :---: | :--- | :---: | :---: | :--- |"])
+        for s in report.steps:
+            cmd = (s.command or "").replace("|", "\\|").replace("\n", " ")[:90]
+            lines.append(f"| {s.index} | `{s.action}` | `{s.exit_code}` | {s.duration_sec:.1f}s | `{cmd}` |")
+    if patch:
+        lines.extend(
+            [
+                "",
+                "<details><summary>Suggested <code>readme-fix.patch</code></summary>",
+                "",
+                "```diff",
+                patch.strip(),
+                "```",
+                "",
+                "</details>",
+            ]
+        )
+    return "\n".join(lines) + "\n"
+
+
 def render_leaderboard_markdown(reports: list[DiagnosisReport]) -> str:
     """Render a publish-ready Markdown table from a batch of diagnosis reports."""
     total = len(reports)
