@@ -16,10 +16,17 @@ _STATUS_COLOR = {
 }
 
 
+def _display_status(report: DiagnosisReport) -> str:
+    if report.sandbox_mode == "static" and report.status == "PASS":
+        return "LINT OK (static)"
+    return report.status
+
+
 def build_badge_markdown(report: DiagnosisReport) -> str:
     color = _STATUS_COLOR.get(report.status, "lightgrey")
     label = urllib.parse.quote("README Doctor")
-    msg = urllib.parse.quote(f"{report.status} | {report.ttfv_sec:.0f}s")
+    status_text = "LINT OK" if (report.sandbox_mode == "static" and report.status == "PASS") else report.status
+    msg = urllib.parse.quote(f"{status_text} | {report.ttfv_sec:.0f}s")
     url = f"https://img.shields.io/badge/{label}-{msg}-{color}"
     return f"![README Doctor]({url})"
 
@@ -47,7 +54,7 @@ def render_terminal_summary(report: DiagnosisReport, patch_path: Path | None = N
         mode_desc = f"{report.sandbox_mode} (fallback: not OS-isolated)"
     lines = [
         "=" * 60,
-        f"README Doctor Report  |  Status: {report.status}  |  TTFV: {report.ttfv_sec:.1f}s",
+        f"README Doctor Report  |  Status: {_display_status(report)}  |  TTFV: {report.ttfv_sec:.1f}s",
         "=" * 60,
         f"Target  : {report.target}",
         f"Mode    : {mode_desc}",
@@ -168,7 +175,7 @@ def render_html_report(report: DiagnosisReport, patch: str | None = None) -> str
 <body>
 <div class="wrap">
   <div class="card">
-    <span class="badge">{esc(report.status)} · {report.ttfv_sec:.1f}s</span>
+    <span class="badge">{esc(_display_status(report))} · {report.ttfv_sec:.1f}s</span>
     <h1>{esc(report.target)}</h1>
     <p>{esc(report.summary)}</p>
     {f"<p><strong style='color:#fafafa'>Root Cause:</strong> {esc(report.root_cause)}</p>" if report.root_cause else ""}

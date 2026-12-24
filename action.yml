@@ -31,4 +31,5 @@ runs:
         PYTHONPATH="${{ github.action_path }}/src" python -m readme_doctor . \
           --mode "${{ inputs.mode }}" \
           --sandbox "${{ inputs.sandbox }}" \
-          --out "${{ inputs.out }}"
+          --out "${{ inputs.out }}" \
+          --yes

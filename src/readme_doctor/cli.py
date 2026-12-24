@@ -82,6 +82,12 @@ def build_parser() -> argparse.ArgumentParser:
         default="readme-doctor-output",
         help="Directory to write HTML/JSON reports and fix patch (default: ./readme-doctor-output).",
     )
+    parser.add_argument(
+        "-y",
+        "--yes",
+        action="store_true",
+        help="Skip interactive safety confirmation when running AI commands in --sandbox local mode.",
+    )
     return parser
 
 
@@ -93,6 +99,25 @@ def _resolve_mode(requested: str) -> str:
     if requested in ("static", "ai"):
         return requested
     return "ai" if os.environ.get("OPENAI_API_KEY") else "static"
+
+
+def _confirm_local_ai_execution(args: argparse.Namespace) -> None:
+    """Require explicit confirmation before executing untrusted README commands on host OS."""
+    if args.yes:
+        return
+    if not sys.stdin.isatty():
+        raise RuntimeError(
+            "Refusing to run AI commands directly on host OS (--sandbox local) in non-interactive mode. "
+            "Use '--sandbox docker' for isolation or pass '--yes' to acknowledge the risk."
+        )
+    print(
+        "\n[WARNING] Running AI execution in '--sandbox local' executes README commands on your host OS "
+        "(outside Docker). Only proceed for trusted repositories.",
+        file=sys.stderr,
+    )
+    answer = input("Continue? [y/N]: ").strip().lower()
+    if answer not in ("y", "yes"):
+        raise RuntimeError("Aborted by user.")
 
 
 def _run_single(
@@ -110,6 +135,8 @@ def _run_single(
             report = analyze_readme_static(target=target, source_dir=source_dir)
         else:
             assert sandbox is not None and llm is not None
+            if sandbox.mode == "local":
+                _confirm_local_ai_execution(args)
             with sandbox:
                 sandbox.start(str(source_dir))
                 report = diagnose_repository(
