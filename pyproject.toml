@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "readme-doctor"
 version = "0.1.0"
-description = "AI-powered newcomer simulator that tests any repo's README in a clean sandbox and generates a health report + fix patch."
+description = "Turn any GitHub README.md into an interactive quickstart checklist, 0-100 health score, and auto fix patch — runs in browser, CLI, or GitHub Actions."
 readme = "README.md"
 requires-python = ">=3.12"
 license = {text = "MIT"}

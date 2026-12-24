@@ -64,6 +64,18 @@ class StaticAnalyzerTests(unittest.TestCase):
         finally:
             shutil.rmtree(repo, ignore_errors=True)
 
+    def test_detects_prompt_prefix_and_missing_git_clone(self) -> None:
+        repo = self._make_repo(
+            "# Prompt Trap\nRequires Python.\n```bash\n$ cd my-app\n$ python app.py\n```\n"
+        )
+        try:
+            report = analyze_readme_static("owner/prompt", repo)
+            self.assertIn("'$ ' prefix", report.root_cause or "")
+            self.assertIn("git clone", report.root_cause or "")
+            self.assertEqual(report.status, "PARTIAL")
+        finally:
+            shutil.rmtree(repo, ignore_errors=True)
+
 
 if __name__ == "__main__":
     unittest.main()

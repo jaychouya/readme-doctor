@@ -43,10 +43,11 @@ def _find_readme(source_dir: Path) -> tuple[str | None, str]:
     return None, ""
 
 
-def _extract_shell_commands(readme_text: str) -> tuple[list[tuple[str, str]], list[str]]:
-    """Return ([(section_heading, command_line), ...], prose_lines)."""
+def _extract_shell_commands(readme_text: str) -> tuple[list[tuple[str, str]], list[str], int]:
+    """Return ([(section_heading, command_line), ...], prose_lines, prompt_prefix_count)."""
     commands: list[tuple[str, str]] = []
     prose: list[str] = []
+    prompt_prefix_count = 0
     current_heading = "Top"
     in_fence = False
     fence_len = 0
@@ -78,12 +79,14 @@ def _extract_shell_commands(readme_text: str) -> tuple[list[tuple[str, str]], li
             # Skip comments, blank lines, and obvious non-command output lines.
             if not stripped or stripped.startswith("#"):
                 continue
+            if re.match(r"^\$\s+", stripped):
+                prompt_prefix_count += 1
             cleaned = re.sub(r"^\$\s+", "", stripped)
             if cleaned.startswith(("=", "-", "|", "usage:")):
                 continue
             commands.append((current_heading, cleaned))
 
-    return commands, prose
+    return commands, prose, prompt_prefix_count
 
 
 def analyze_readme_static(target: str, source_dir: Path) -> DiagnosisReport:
@@ -112,7 +115,7 @@ def analyze_readme_text_static(target: str, readme_text: str) -> DiagnosisReport
     t0 = time.monotonic()
     created_at = datetime.now(timezone.utc).isoformat()
 
-    commands, prose_lines = _extract_shell_commands(readme_text)
+    commands, prose_lines, prompt_prefix_count = _extract_shell_commands(readme_text)
     prose_lower = "\n".join(prose_lines).lower()
 
     score = 100
@@ -184,6 +187,18 @@ def analyze_readme_text_static(target: str, readme_text: str) -> DiagnosisReport
         score -= 20
         issues.append("Hardcoded local user path detected in commands.")
         suggestions.append("Replace hardcoded absolute user paths with relative paths or environment variables.")
+
+    if prompt_prefix_count >= 2:
+        score -= 10
+        issues.append(f"Shell prompt '$ ' prefix found on {prompt_prefix_count} command lines (breaks GitHub copy-paste).")
+        suggestions.append("Remove leading '$ ' prompts from fenced shell blocks so GitHub's Copy button produces runnable commands.")
+
+    has_cd_cmd = any(re.match(r"^cd\s+\S+", cmd) for _, cmd in commands)
+    has_clone_cmd = any("git clone" in cmd or "gh repo clone" in cmd for _, cmd in commands)
+    if has_cd_cmd and not has_clone_cmd:
+        score -= 5
+        issues.append("Uses `cd <dir>` without showing a `git clone` command first.")
+        suggestions.append("Add a `git clone <repo-url>` step before `cd` so newcomers know where to get the source.")
 
     if needs_secret and ".env" not in prose_lower and "api key" not in prose_lower and "token" not in prose_lower:
         score -= 10

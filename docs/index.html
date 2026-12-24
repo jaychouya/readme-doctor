@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>readme-doctor — Interactive README Health Report &amp; Quickstart Checker</title>
-<meta name="description" content="Free open-source tool to turn any GitHub README.md into an interactive quickstart checklist, 0-100 health score, and verified fix patch — zero Docker or API key required to start.">
+<meta name="description" content="Turn any GitHub README.md into an interactive quickstart checklist, 0-100 health score, and auto fix patch — runs in browser, CLI, or GitHub Actions (zero Docker required).">
 <meta property="og:title" content="readme-doctor — Interactive README Health Report">
 <meta property="og:description" content="Check if first-time users get stuck on Step 1 of your GitHub README. Runs 100% in your browser, CLI, or GitHub Actions.">
 <meta property="og:type" content="website">
@@ -175,6 +175,7 @@
         <button type="button" class="btn-ghost" onclick="quickRun('fastapi/fastapi')">fastapi/fastapi</button>
         <button type="button" class="btn-ghost" onclick="quickRun('psf/requests')">psf/requests</button>
       </div>
+      <div id="history-row" class="samples hidden"></div>
     </div>
 
     <div id="pane-md" class="hidden">
@@ -211,6 +212,14 @@ const I18N = {
     btnCard: "下载分享卡片 (PNG)",
     btnBadge: "复制徽章 Markdown",
     btnShare: "复制分享链接",
+    btnIssue: "一键提修复建议 Issue",
+    sampleBadge: "示例预览 · 输入任意仓库立即替换",
+    recentLabel: "最近体检：",
+    clearHistory: "清空",
+    promptIssue: (n) => `有 ${n} 行命令自带 '$ ' 提示符，新人点 GitHub 复制按钮后会直接粘贴报错。`,
+    promptSug: "去掉代码块行首的 '$ ' 提示符，确保一键复制即可直接运行。",
+    cdIssue: "使用了 cd 进入目录，但前文未写 git clone 命令。",
+    cdSug: "在 cd 之前补充 git clone <仓库地址>，避免新人不知道源码从哪来。",
     copied: "已复制",
     mSteps: "提取命令数",
     mMissing: "漏写前置环境",
@@ -260,6 +269,14 @@ const I18N = {
     btnCard: "Download Share Card (PNG)",
     btnBadge: "Copy Badge Markdown",
     btnShare: "Copy Share Link",
+    btnIssue: "Open Fix Issue on GitHub",
+    sampleBadge: "Sample Preview · Enter any repo above to test live",
+    recentLabel: "Recent:",
+    clearHistory: "Clear",
+    promptIssue: (n) => `${n} command lines start with '$ ' (breaks GitHub's native Copy button).`,
+    promptSug: "Remove leading '$ ' prompts from shell blocks so copied commands run as-is.",
+    cdIssue: "Uses `cd <dir>` without showing a `git clone` step first.",
+    cdSug: "Add a `git clone <repo-url>` command before `cd` so newcomers know where to get the source.",
     copied: "Copied",
     mSteps: "Extracted Steps",
     mMissing: "Missing Prereqs",
@@ -290,8 +307,19 @@ const I18N = {
 };
 
 let lang = (navigator.language || "en").toLowerCase().startsWith("zh") ? "zh" : "en";
-let lastRaw = null; // { target, text, shareUrl }
+let lastRaw = null; // { target, text, shareUrl, isSample, isGitHub }
 let lastReport = null;
+
+const SAMPLE_README = `# awesome-starter
+
+## Quickstart
+
+\`\`\`bash
+$ cd awesome-starter
+$ pnpm install
+$ pnpm dev
+\`\`\`
+`;
 
 const SHELL_LANGS = new Set(["", "sh", "bash", "zsh", "shell", "console", "powershell", "ps1", "cmd", "bat"]);
 const TOOL_PREREQS = {
@@ -336,8 +364,9 @@ function setLang(next) {
   document.getElementById("btn-analyze-md").textContent = d.btnAnalyzeMd;
   document.getElementById("txt-try").textContent = d.tryLive;
   if (lastRaw) {
-    renderReport(analyzeMarkdown(lastRaw.target, lastRaw.text), lastRaw.shareUrl);
+    renderReport(analyzeMarkdown(lastRaw.target, lastRaw.text), lastRaw.shareUrl, lastRaw.isSample, lastRaw.isGitHub);
   }
+  renderHistory();
 }
 
 document.addEventListener("keydown", e => {
@@ -372,7 +401,7 @@ function parseRepo(raw) {
 function analyzeMarkdown(target, text) {
   const d = t();
   const commands = [], prose = [];
-  let heading = "Overview", inFence = false, fenceLen = 0, fenceLang = "";
+  let heading = "Overview", inFence = false, fenceLen = 0, fenceLang = "", promptPrefixCount = 0;
   for (const raw of text.split(/\r?\n/)) {
     const s = raw.trim();
     if (!inFence) {
@@ -387,6 +416,7 @@ function analyzeMarkdown(target, text) {
     if (close && close[1].length >= fenceLen) { inFence = false; fenceLen = 0; fenceLang = ""; continue; }
     if (SHELL_LANGS.has(fenceLang)) {
       if (!s || s.startsWith("#")) continue;
+      if (/^\$\s+/.test(s)) promptPrefixCount++;
       const cleaned = s.replace(/^\$\s+/, "");
       if (/^(=|-|\||usage:)/.test(cleaned)) continue;
       commands.push({ heading, cmd: cleaned });
@@ -434,6 +464,18 @@ function analyzeMarkdown(target, text) {
     issues.push(d.hardcodedIssue);
     suggestions.push(d.hardcodedSug);
   }
+  if (promptPrefixCount >= 2) {
+    score -= 10;
+    issues.push(d.promptIssue(promptPrefixCount));
+    suggestions.push(d.promptSug);
+  }
+  const hasCd = commands.some(c => /^cd\s+\S+/.test(c.cmd));
+  const hasClone = commands.some(c => c.cmd.includes("git clone") || c.cmd.includes("gh repo clone"));
+  if (hasCd && !hasClone) {
+    score -= 5;
+    issues.push(d.cdIssue);
+    suggestions.push(d.cdSug);
+  }
   score = Math.max(0, score);
   const status = (!commands.length || score < 55) ? "FAIL" : (needsSecret && score >= 80) ? "NEEDS_SECRET" : issues.length ? "PARTIAL" : "PASS";
 
@@ -443,7 +485,7 @@ function analyzeMarkdown(target, text) {
       ? `## 环境要求 (Prerequisites)\n\n运行前请确保已安装：\n\n${missing.map(m => `- ${m}`).join("\n")}\n`
       : `## Prerequisites\n\nMake sure you have the following installed before running the quickstart:\n\n${missing.map(m => `- ${m}`).join("\n")}\n`;
   }
-  return { target, status, score, missing, issues, suggestions, steps, fixSnippet };
+  return { target, status, score, missing, hasHardcoded, issues, suggestions, steps, fixSnippet };
 }
 
 function scoreColor(score) {
@@ -463,12 +505,35 @@ function renderRing(score) {
   </svg>`;
 }
 
-function renderReport(r, shareUrl) {
+function buildIssueUrl(r, shareUrl) {
+  const title = lang === "zh"
+    ? "docs(README): 补充快速上手前置环境与命令小优化建议"
+    : "docs(README): clarify quickstart prerequisites for first-time users";
+  const bodyLines = [
+    lang === "zh"
+      ? "嗨！我在按 README 快速上手时发现几处可能让新人卡住的小细节，供参考："
+      : "Hi! While reviewing the quickstart steps in `README.md` from a first-time user perspective, a couple of small gaps stood out:",
+    "",
+    ...r.issues.map(i => `- ${i}`),
+  ];
+  if (r.fixSnippet) {
+    bodyLines.push("", lang === "zh" ? "建议补充：" : "Suggested snippet:", "", "```markdown", r.fixSnippet.trim(), "```");
+  }
+  if (shareUrl) {
+    bodyLines.push("", `---`, `_Checked via [readme-doctor](${shareUrl})_`);
+  }
+  const params = new URLSearchParams({ title, body: bodyLines.join("\n") });
+  return `https://github.com/${r.target}/issues/new?${params.toString()}`;
+}
+
+function renderReport(r, shareUrl, isSample = false, isGitHub = false) {
   const d = t();
   lastReport = r;
   const colorMap = { PASS:"brightgreen", PARTIAL:"yellow", NEEDS_SECRET:"blue", FAIL:"red" };
   const badgeText = r.status === "PASS" ? `LINT OK | ${r.score}/100` : `${r.status} | ${r.score}/100`;
   const badgeMd = `![README Doctor](https://img.shields.io/badge/README%20Doctor-${encodeURIComponent(badgeText)}-${colorMap[r.status]})`;
+  const showIssueBtn = isGitHub && !isSample && (r.missing.length > 0 || r.hasHardcoded);
+  const issueUrl = showIssueBtn ? buildIssueUrl(r, shareUrl) : "";
 
   // Group steps by section heading so OS branches / optional sections stay clear.
   const groups = new Map();
@@ -500,10 +565,12 @@ function renderReport(r, shareUrl) {
         <div class="ring-wrap">${renderRing(r.score)}</div>
         <div>
           <span class="pill pill-${esc(r.status)}">${esc(d.statusLabel[r.status])}</span>
+          ${isSample ? `<span class="pill" style="margin-left:6px;color:var(--muted)">${esc(d.sampleBadge)}</span>` : ""}
           <h2 class="repo-title">${esc(r.target)}</h2>
           <p class="summary-text">${r.issues.length ? esc(r.issues.join(" · ")) : esc(d.cleanSummary)}</p>
           <p class="honest-note">${esc(d.honestNote)}</p>
           <div class="actions-row">
+            ${issueUrl ? `<a class="btn-primary" style="text-decoration:none;padding:6px 12px;font-size:12px;border-radius:8px" href="${esc(issueUrl)}" target="_blank" rel="noopener noreferrer">${esc(d.btnIssue)}</a>` : ""}
             <button type="button" class="btn-ghost" onclick="downloadCard()">${esc(d.btnCard)}</button>
             <button type="button" class="btn-ghost" data-copy="${esc(badgeMd)}">${esc(d.btnBadge)}</button>
             ${shareUrl ? `<button type="button" class="btn-ghost" data-copy="${esc(shareUrl)}">${esc(d.btnShare)}</button>` : ""}
@@ -641,6 +708,70 @@ function downloadCard() {
   link.click();
 }
 
+const HISTORY_KEY = "readme_doctor_history_v1";
+
+function loadHistory() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
+    return Array.isArray(raw) ? raw : [];
+  } catch (_) { return []; }
+}
+
+function saveHistory(repo, score) {
+  try {
+    const list = loadHistory().filter(item => item.repo !== repo);
+    list.unshift({ repo, score });
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, 6)));
+    renderHistory();
+  } catch (_) {}
+}
+
+function clearHistory() {
+  try { localStorage.removeItem(HISTORY_KEY); } catch (_) {}
+  renderHistory();
+}
+
+function renderHistory() {
+  const row = document.getElementById("history-row");
+  if (!row) return;
+  const list = loadHistory();
+  if (!list.length) { row.classList.add("hidden"); row.innerHTML = ""; return; }
+  row.innerHTML = `<span>${esc(t().recentLabel)}</span>` +
+    list.map(it => `<button type="button" class="btn-ghost" onclick="quickRun(${JSON.stringify(it.repo).replace(/"/g, '&quot;')})"><span style="color:${scoreColor(it.score)}">●</span> ${esc(it.repo)} · ${it.score}</button>`).join("") +
+    `<button type="button" class="btn-ghost" style="color:var(--dim)" onclick="clearHistory()">${esc(t().clearHistory)}</button>`;
+  row.classList.remove("hidden");
+}
+
+function decodeBase64Utf8(b64) {
+  const bin = atob(b64.replace(/\s+/g, ""));
+  const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+  return new TextDecoder("utf-8").decode(bytes);
+}
+
+async function fetchReadmeFast(repo) {
+  const rawUrls = [
+    `https://raw.githubusercontent.com/${repo}/HEAD/README.md`,
+    `https://raw.githubusercontent.com/${repo}/main/README.md`,
+    `https://raw.githubusercontent.com/${repo}/master/README.md`,
+    `https://raw.githubusercontent.com/${repo}/HEAD/readme.md`,
+  ];
+  try {
+    return await Promise.any(rawUrls.map(async url => {
+      const resp = await fetch(url);
+      if (!resp.ok) throw new Error(resp.status);
+      return await resp.text();
+    }));
+  } catch (_) {
+    // Fallback to official GitHub README API (handles custom default branches & filenames).
+    const resp = await fetch(`https://api.github.com/repos/${repo}/readme`, {
+      headers: { Accept: "application/vnd.github+json" },
+    });
+    if (!resp.ok) return null;
+    const data = await resp.json();
+    return data && data.content ? decodeBase64Utf8(data.content) : null;
+  }
+}
+
 async function diagnoseRepo() {
   showError("");
   const repo = parseRepo(document.getElementById("repo-input").value);
@@ -650,24 +781,18 @@ async function diagnoseRepo() {
   btn.disabled = true;
   btn.textContent = t().btnDiagnosing;
   try {
-    const urls = [
-      `https://raw.githubusercontent.com/${repo}/HEAD/README.md`,
-      `https://raw.githubusercontent.com/${repo}/main/README.md`,
-      `https://raw.githubusercontent.com/${repo}/master/README.md`,
-    ];
-    for (const url of urls) {
-      try {
-        const resp = await fetch(url);
-        if (resp.ok) {
-          const md = await resp.text();
-          const share = `${location.origin}${location.pathname}?repo=${encodeURIComponent(repo)}`;
-          history.replaceState(null, "", `?repo=${encodeURIComponent(repo)}`);
-          lastRaw = { target: repo, text: md, shareUrl: share };
-          renderReport(analyzeMarkdown(repo, md), share);
-          return;
-        }
-      } catch (_) {}
+    const md = await fetchReadmeFast(repo);
+    if (md !== null) {
+      const share = `${location.origin}${location.pathname}?repo=${encodeURIComponent(repo)}`;
+      history.replaceState(null, "", `?repo=${encodeURIComponent(repo)}`);
+      lastRaw = { target: repo, text: md, shareUrl: share, isSample: false, isGitHub: true };
+      const report = analyzeMarkdown(repo, md);
+      renderReport(report, share, false, true);
+      saveHistory(repo, report.score);
+      return;
     }
+    showError(t().errFetch(repo), true);
+  } catch (_) {
     showError(t().errFetch(repo), true);
   } finally {
     btn.disabled = false;
@@ -684,13 +809,18 @@ function diagnosePasted() {
   showError("");
   const md = document.getElementById("md-input").value;
   if (!md.trim()) return showError(t().errEmptyMd);
-  lastRaw = { target: "pasted/README.md", text: md, shareUrl: "" };
-  renderReport(analyzeMarkdown("pasted/README.md", md), "");
+  lastRaw = { target: "pasted/README.md", text: md, shareUrl: "", isSample: false, isGitHub: false };
+  renderReport(analyzeMarkdown("pasted/README.md", md), "", false, false);
 }
 
 setLang(lang);
 const initRepo = new URLSearchParams(location.search).get("repo");
-if (initRepo) quickRun(initRepo);
+if (initRepo) {
+  quickRun(initRepo);
+} else {
+  lastRaw = { target: "demo/awesome-starter", text: SAMPLE_README, shareUrl: "", isSample: true, isGitHub: false };
+  renderReport(analyzeMarkdown("demo/awesome-starter", SAMPLE_README), "", true, false);
+}
 </script>
 </body>
 </html>
